@@ -1,157 +1,60 @@
-# tool_crawl_financial_report
+# bctc_crawl — mô-đun tải BCTC/BCTN
 
-A Python tool to crawl financial reports (BCTC, BCTN) from Vietstock and save them into organized folders by company.
+Tải báo cáo tài chính (BCTC) và báo cáo thường niên (BCTN) dạng PDF của doanh nghiệp niêm yết Việt Nam, tổ chức theo mã chứng khoán và kỳ báo cáo. Nguồn dữ liệu: API tài liệu của Vietstock (`finance.vietstock.vn/data/getdocument`) — gọi thẳng API nên không cần Selenium/trình duyệt.
 
-## Features
+## Cài đặt
 
-- Crawl list of financial reports (BCTC - tài chính, BCTN - kiểm soát nội bộ) for a given list of stock symbols.
-- Download PDF reports for a specified year.
-- Save each company's reports into a dedicated folder named after the company's masked code (as provided in the input Excel file).
-- Generate a result Excel file marking which reports were found (`yes`) for each company.
-- Uses Selenium with Chrome in headless mode for robust page interaction.
-- Configurable via environment variables (ChromeDriver path, timeout, etc.) to avoid hardcoding.
-- Structured logging for easy debugging and monitoring.
-- Designed to be imported as a module or run via CLI.
+```bash
+pip install -r requirements.txt
+```
 
-## Quick Start
+## Dùng bằng dòng lệnh
 
-1. Clone the repository and set up the environment:
-   ```bash
-   git clone https://github.com/anjipham/tool_crawl_financial_report.git
-   cd tool_crawl_financial_report
-   python3 -m venv venv
-   source venv/bin/activate
-   pip install -e .
-   ```
+```bash
+# Liệt kê tài liệu của một mã/kỳ
+python -m bctc_crawl list --ticker VCB --period 2026-Q3
 
-2. Create a sample stock list (or use your own):
-   ```bash
-   python -c "
-   import pandas as pd
-   sample_data = {
-       'Mã CK Stockbiz + Vietstock': ['VIC', 'VHM', 'FPT'],
-       'Mã công ty': ['VIC', 'VHM', 'FPT']
-   }
-   df = pd.DataFrame(sample_data)
-   df.to_excel('sample_stock_list.xlsx', index=False)
-   print('Created sample_stock_list.xlsx')
-   print(df)
-   ```
+# Tải BCTC hợp nhất quý 3/2026 về ./data/VCB/VCB_2026-Q3_hopnhat.pdf
+python -m bctc_crawl download --ticker VCB --period 2026-Q3 --out ./data
 
-3. Run the crawler (this will attempt to download real reports from Vietstock):
-   ```bash
-   python -m crawler --excel sample_stock_list.xlsx --year 2023
-   ```
+# Tải mọi bản của kỳ (hợp nhất + công ty mẹ), hoặc BCTN năm
+python -m bctc_crawl download --ticker FPT --period 2025 --kind all --out ./data
+python -m bctc_crawl download --ticker FPT --period 2025 --type bctn --out ./data
+```
 
-   Note: This will create company folders in `./downloads` and save a `result.xlsx` file.
+Kỳ hợp lệ: `YYYY` (năm), `YYYY-Qn` (quý), `YYYY-H1` (6 tháng đầu năm).
 
-## Installation
-
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/anjipham/tool_crawl_financial_report.git
-   cd tool_crawl_financial_report
-   ```
-
-2. (Optional) Create a virtual environment:
-   ```bash
-   python3 -m venv venv
-   source venv/bin/activate
-   ```
-
-3. Install dependencies:
-   ```bash
-   pip install -r requirements.txt
-   ```
-
-4. Ensure ChromeDriver is installed and accessible. Set the path via environment variable `CHROMEDRIVER_PATH` or modify the default in `crawler/config.py`.
-
-## Usage
-
-### As a module
+## Dùng bằng mã Python
 
 ```python
-from crawler import crawl_financial_reports
+from bctc_crawl import download_bctc, list_documents
 
-crawl_financial_reports(
-    excel_path="path/to/stock_list.xlsx",
-    stock_column="Mã CK Stockbiz + Vietstock",
-    company_code_column="Mã công ty",  # column index or name used for folder naming
-    year="2023",
-    output_folder="./downloads",
-    result_excel="result.xlsx"
-)
+path = download_bctc("VCB", "2026-Q3", "./data")          # -> Path tới PDF
+docs = list_documents("FPT", "2025", doc_type="bctn")     # danh sách tài liệu
 ```
 
-### Command-line interface
+## Cấu trúc đầu ra
 
-```bash
-python -m crawler --excel path/to/stock_list.xlsx \
-    --stock-column "Mã CK Stockbiz + Vietstock" \
-    --company-column "Mã công ty" \
-    --year 2023 \
-    --output-folder ./downloads \
-    --result-excel result.xlsx
+```
+data/
+  VCB/
+    VCB_2026-Q3_hopnhat.pdf
+    VCB_2025_hopnhat.pdf
+  FPT/
+    FPT_2025_hopnhat.pdf
 ```
 
-### Environment variables
+File đã tải và hợp lệ (kiểm tra magic bytes `%PDF-`) sẽ không tải lại. Lỗi mạng được thử lại tối đa 3 lần.
 
-| Variable | Description | Default |
-|----------|-------------|---------|
-| `CHROMEDRIVER_PATH` | Absolute path to ChromeDriver executable | `/usr/bin/chromedriver` |
-| `SELENIUM_TIMEOUT` | Seconds to wait for page elements | `8` |
-| `HEADLESS` | Run Chrome in headless mode (`true`/`false`) | `true` |
-| `LOG_LEVEL` | Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) | `INFO` |
-| `DEFAULT_YEAR` | Default year to filter reports | `2021` |
-| `DEFAULT_STOCK_COLUMN` | Default stock column name | `Mã CK Stockbiz + Vietstock` |
-| `DEFAULT_COMPANY_COLUMN` | Default company column name | `Mã công ty` |
-
-Example:
-```bash
-export CHROMEDRIVER_PATH=/path/to/chromedriver
-export SELENIUM_TIMEOUT=10
-python -m crawler ...
-```
-
-## Configuration
-
-Configuration values are loaded from environment variables with sensible defaults. See `crawler/config.py` for details.
-
-## Testing
-
-Run the test suite with pytest:
+## Kiểm thử
 
 ```bash
-pip install pytest pytest-mock
+pip install -r requirements-dev.txt
 pytest
 ```
 
-## Project Structure
+## Ghi chú nguồn dữ liệu
 
-```
-tool_crawl_financial_report/
-├── crawler/
-│   ├── __init__.py
-│   ├── __main__.py          # CLI entry point
-│   ├── config.py            # Configuration (env vars)
-│   ├── core.py              # Main crawling logic
-│   └── utils.py             # Helper functions (file I/O, logging)
-├── tests/
-│   ├── test_core.py
-│   └── test_utils.py
-├── requirements.txt
-├── README.md
-└── .gitignore
-```
-
-## Contributing
-
-1. Fork the repository.
-2. Create a feature branch (`git checkout -b feature/awesome-feature`).
-3. Commit your changes.
-4. Push to the branch (`git push origin feature/awesome-feature`).
-5. Open a Pull Request.
-
-## License
-
-MIT © Anji Pham
+- Vietstock là nguồn PDF chính; liên kết file nằm trên `static2.vietstock.vn`.
+- vnstock cung cấp dữ liệu số liệu tài chính dạng bảng, không cung cấp file PDF BCTC, nên mô-đun này không phụ thuộc vnstock.
+- Mã cũ (`vietstock.py`, `vietstockv2.py`, `vietstockv3.py`, `download.py`) là bản Selenium thời Colab, được giữ trong thư mục `legacy/` để tham khảo.
